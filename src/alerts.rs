@@ -580,10 +580,16 @@ mod tests {
     use std::sync::{Arc, Mutex};
 
     /// A temp-backed shared notification log for worker-evaluation tests.
-    fn notification_log() -> SharedNotifications {
+    /// `name` must be unique per test: the log loads whatever its file holds
+    /// when it opens and persists every record back to it, so two parallel
+    /// tests sharing one path read each other's records into their counts.
+    /// (It used to be keyed by process id alone — one file for every test in
+    /// the binary — which flaked CI on 2026-12-02: the discount-alert test
+    /// opened with a sibling's two records already inside.)
+    fn notification_log(name: &str) -> SharedNotifications {
         let path = std::env::temp_dir()
             .join("paretowatch-alert-tests")
-            .join(format!("notifications-{}.json", std::process::id()));
+            .join(format!("notifications-{}-{name}.json", std::process::id()));
         let _ = std::fs::remove_file(&path);
         Arc::new(Mutex::new(NotificationLog::open_at(
             path,
@@ -696,7 +702,7 @@ mod tests {
             alerts: vec![move_alert(0.0, MoveDirection::Any)],
             ..Settings::default()
         };
-        let log = notification_log();
+        let log = notification_log("base-source-switch");
         // Mute so a firing is recorded without toasting or sounding.
         log.lock().unwrap().mute_for(chrono::Duration::hours(1));
         let mut state = HashMap::new();
@@ -763,7 +769,7 @@ mod tests {
             }],
             ..Settings::default()
         };
-        let log = notification_log();
+        let log = notification_log("discount-unknown-poll");
         log.lock().unwrap().mute_for(chrono::Duration::hours(1));
         let mut state = HashMap::new();
         let empty = HashMap::new();
@@ -798,7 +804,7 @@ mod tests {
             }],
             ..Settings::default()
         };
-        let log = notification_log();
+        let log = notification_log("seller-health-unknown-poll");
         log.lock().unwrap().mute_for(chrono::Duration::hours(1));
         let mut state = HashMap::new();
         let empty = HashMap::new();
