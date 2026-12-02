@@ -389,6 +389,84 @@
 //! `outputSpeed` + `timeToFirstAnswerToken`), and the AA-3D board moved to
 //! decimal Bradley-Terry Elo.
 //!
+//! The 2026-12-02 bump moved the snapshot to v5.0.2, AA's late-November
+//! regrade ("Terminal-Bench 4.1 replaces Terminal-Bench 4.0, and
+//! FrontierCode-AA 2.0 is regraded") — a same-scale patch like v5.0.1, so
+//! the leader is unchanged (Claude Fable 5.2, live 64.77 → 65) and
+//! `AA_CALIBRATION_POINTS` keeps its anchors. The app moved with the
+//! upstream reshuffles: the Terminal-Bench fetch now reads the 4-1-0 Harbor
+//! board (4-0-0 froze at the previous generation), the legacy FrontierCode
+//! 1.1 export was renamed by Cognition (`frontiercode-leaderboard` 404s;
+//! the same board lives flat at `frontier-code/data.json`), and the live
+//! leaderboard's server table reshuffled its columns (Intelligence moved to
+//! the second position, Speed/Latency returned) — the live-validation
+//! reconcile reads the new layout. Five families drifted past rounding and
+//! moved to their live displays: Gemini 4 Argon 50 → 51, Kimi K3.1 Pro
+//! 46 → 47, Claude Haiku 5.5 36 → 37, DeepSeek V4.1 Flash 1017 33 → 32 (its
+//! uncensored proxy below follows), and Inkling 12 → 13; the
+//! OrcaCyber Qwen3.8-Flash-Next proxy follows its base 29 → 28. Two
+//! families gained their first v5 read and drop their pre-v5 priors: Gemma
+//! 4 26B A4B (4) and Nemotron 3.5 Lightning 30B (6).
+//!
+//! New families, read off the v5.0.2 payload at the best effort each
+//! exposes: OpenAI's GPT-6.2 generation — Astra (62 at max, the new OpenAI
+//! flagship, landing between Fable 5.2's 65 and Carbon's 60) and Sol (57 at
+//! max), both evaluated 2026-11-17 and listed on Surplus 2026-11-18 with
+//! same-price `reasoning.mode: "pro"` SKUs that join through
+//! [`SAME_WEIGHTS_SKU_ALIASES`] (the superseded GPT-6.1 Sol/Astra releases
+//! are deprecated upstream; their rows keep their bundled v5.0.1-era
+//! reads); Google's Gemini 4 Neon (62 at xhigh, the best effort it exposes,
+//! between Fable 5.2 and Astra — no Surplus listing yet, the Argon
+//! pattern); Alibaba's Qwen 4 Max (43, single measurement, listed
+//! 2026-11-16); Amazon's Ergo (38, the FAQ's #2 open-weights model behind
+//! Kimi K3.1 Pro, listed 2026-12-02); and Thinking Machines' Inkling 2
+//! generation — Small (31, listed 2026-11-13) and Mini (20, listed
+//! 2026-11-21) — board-named without the creator prefix, so
+//! `alias_display_name` maps them onto the prefixed display names like the
+//! original Inkling.
+//!
+//! GLM 5.4 — Z.ai's flagship successor to GLM-5.3 (listed 2026-11-23,
+//! native image+video input, 1M context) — has no AA page and joins no
+//! board as of this sweep, so its row is unrated. It is also the first
+//! user of the composite's current-generation coverage: unrated snapshot
+//! families documented as launched within a quarter of the snapshot date
+//! (see `CURRENT_GENERATION_DAYS`) now enter the composite at their priors
+//! with zero coverage confidence — GLM 5.4 plots "estimated, prior neutral
+//! 50th" instead of vanishing off the chart, and the moment AA publishes a
+//! read the live overlay replaces both the dash and the estimate.
+//!
+//! Uncensored catch-up, three listings the 2026-11-12 sweep predates:
+//! GLM 5.3 Uncensored (2026-10-24) and Z.ai's own GLM 5.3 Abliterated /
+//! GLM 5.3 Flash Abliterated (2026-11-14/18) name their base checkpoints,
+//! so they ~proxy the base rows the Abliterated-Large-V2 way; DeepSeek V4.1
+//! Flash 1017 Uncensored (2026-10-27) names `base_model
+//! deepseek-ai/DeepSeek-V4.1-Flash-1017` and ~proxies the 1017 read. The
+//! older DeepSeek V4.1 Flash Uncensored (2026-10-21) loses its proxy
+//! instead: that listing says "uncensored DeepSeek V4.1 Flash 1017", but
+//! dealignai's own 1017-uncensored listing disambiguates the two SKUs and
+//! dates the older one to the Sept-10 base — whose undated row is a v5
+//! dash, so there is nothing to proxy and the row is unrated now.
+//! Abliterated Large Flash (2026-10-23, "based on DeepSeek V4.1 Flash")
+//! names the same undated base and stays unrated for the same reason.
+//!
+//! Deliberately unrated additions (2026-11-13..12-02 listings): MiMo-V2.6-
+//! Flash-MOPD (Xiaomi's updated Flash checkpoint — a distinct build, fenced
+//! off by a `DISTINCT_BUILD_NON_JOINS` entry after the live join audit
+//! flagged it riding the Flash row on five boards), Tencent Hy4 flash (a
+//! family variant; AA rates only the GA), Meituan's LongCat 2.5 (AA rates
+//! the LongCat 2.0 generation), Inception's Mercury 3 (AA rates Mercury
+//! 2.5), StepFun's Step 5 Preview listing (AA deprecated the preview and
+//! rated the 2026-11-30 GA as "Step 5" at 40 — a different build, and the
+//! GA has no Surplus listing), Mistral Pixtral Large 2502 and Voxtral Mini
+//! 3B 2507 (no AA intelligence pages). AA rated new families with no
+//! Surplus listing that therefore get no rows: Step 5 (40), Muse Wonder
+//! Full (50), ERNIE 5.5 Flash Preview (31), JoyAI-VL (28), Ling-3.2-air
+//! (23), Quasar 1.2 358B (23), the K2 Horizon family (18 flagship / 14
+//! 32B / 14 MoVA / 11 7B / 8 3.7B / 3 0.9B), Solar Pro 4 (14), Mi:dm K 3.0
+//! Pro (11), A.X-K2 (9), LFM3-1.7B (6), Gemma 4 E4B (5), Mistral Medium
+//! 3.5 (5), North Mini Code (3), and LFM3-VL-2B (2); LingSante-3.1-flash
+//! is registered but unscored.
+//!
 //! Deliberately unrated (no AA presence as of 2026-10-23): Aion 2.0/3.0/3.0
 //! Mini, Hermes 3 405B (AA rates only the Hermes 4 generation), Palmyra
 //! Vision 7B, Qwen 2.5 7B, GPT-OSS Safeguard
@@ -433,16 +511,78 @@
 //! for the missing evidence instead of renormalizing it away, so absent rows
 //! cost coverage confidence but never invent capability.
 
+use crate::model_id::benchmark_model_key;
 use crate::types::score_benchmark;
 use crate::types::{Benchmark, BenchmarkKind};
 
-pub(crate) const ARTIFICIAL_ANALYSIS_SNAPSHOT_DATE: &str = "2026-11-12";
-pub(crate) const ARTIFICIAL_ANALYSIS_SNAPSHOT_VERSION: &str = "v5.0.1";
+pub(crate) const ARTIFICIAL_ANALYSIS_SNAPSHOT_DATE: &str = "2026-12-02";
+pub(crate) const ARTIFICIAL_ANALYSIS_SNAPSHOT_VERSION: &str = "v5.0.2";
+
+/// How far back a documented launch counts as the current generation for the
+/// composite's coverage floor: unrated snapshot families launched within this
+/// window of the snapshot date keep a chart presence at their priors (the
+/// GLM 5.4 rule — "no benchmark yet" must not mean "off the chart"), while
+/// legacy families AA never measured stay off. One quarter, the same horizon
+/// AA's own status filter uses to hide superseded releases.
+pub(crate) const CURRENT_GENERATION_DAYS: i64 = 92;
 
 /// `(model name, AA Intelligence score)` pairs, one representative row per
 /// family. Names should mirror Surplus display names so exact-key joins hit
 /// before fuzzy matching has to.
 pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
+    // Added 2026-12-02 for the v5.0.2 sweep (see the header notes). OpenAI's
+    // GPT-6.2 generation, both evaluated 2026-11-17 and listed 2026-11-18:
+    // Astra (max 62.19 → 62) is the new OpenAI flagship between Fable 5.2
+    // (65) and Gemini 4 Carbon (60), with Sol (max 57.26 → 57) one tier
+    // under it — over the superseded GPT-6.1 Sol's bundled 55. The Pro SKUs
+    // serve the same weights at the base prices ($2/$10 and $8/$40) with
+    // `reasoning.mode: "pro"` and inherit through SAME_WEIGHTS_SKU_ALIASES.
+    ("GPT-6.2 Astra", Some(62.0)),
+    ("GPT-6.2 Astra Pro", Some(62.0)), // same weights as GPT-6.2 Astra; see SAME_WEIGHTS_SKU_ALIASES
+    ("GPT-6.2 Sol", Some(57.0)),
+    ("GPT-6.2 Sol Pro", Some(57.0)), // same weights as GPT-6.2 Sol; see SAME_WEIGHTS_SKU_ALIASES
+    // Added 2026-12-02: Google's Gemini 4 Neon, evaluated across four
+    // efforts on 2026-11-18 (low 44 / medium 55 / high 60 / xhigh 61.55 →
+    // 62 — the best effort it exposes, no max). Between Fable 5.2 (65) and
+    // GPT-6.2 Astra. No Surplus listing yet, so the row lands ahead of it
+    // (the Gemini 4 Argon pattern); `neon` is a codename, not a deployment
+    // token, so the key joins nothing else.
+    ("Gemini 4 Neon", Some(62.0)),
+    // Added 2026-12-02: Alibaba's Qwen 4 Max — the Qwen 4 generation's first
+    // index entry (payload 42.79 → 43, single measurement, no effort
+    // variants), listed 2026-11-16 at $1.42/$4.27 with native video input.
+    // The board's short name "Qwen4 Max" keys to the same canonical key as
+    // the Surplus spelling (the qwen split plus the stripped `max` tier
+    // token), so the live overlay exact-joins this row.
+    ("Qwen 4 Max", Some(43.0)),
+    // Added 2026-12-02: Amazon's Ergo (payload 38.02 → 38, single
+    // measurement) — the leaderboard FAQ's #2 open-weights model behind Kimi
+    // K3.1 Pro — listed on Surplus 2026-12-02 at $1/$3.
+    ("Amazon Ergo", Some(38.0)),
+    // Added 2026-12-02: Thinking Machines' Inkling 2 generation, both
+    // listed. Small (payload 30.68 → 31, listed 2026-11-13 at $0.30/$1.00)
+    // and Mini (payload 20.13 → 20, listed 2026-11-21 at $0.07/$0.27); the
+    // boards name them without the creator prefix, so `alias_display_name`
+    // maps both onto these prefixed display names (the original Inkling's
+    // alias pattern).
+    ("Thinking Machines: Inkling 2 Small", Some(31.0)),
+    ("Thinking Machines: Inkling 2 Mini", Some(20.0)),
+    // Added 2026-12-02: GLM 5.4, Z.ai's flagship successor to GLM-5.3
+    // (listed 2026-11-23, native image+video input, 1M context). AA rates
+    // no page and no board measures it yet, so the row is unrated — and the
+    // composite's current-generation coverage keeps it ON the chart at an
+    // estimated neutral prior instead of dropping it (see the header notes).
+    // It is NOT a proxy for GLM-5.3: a new flagship generation is a
+    // different build, the same rule that keeps derivative builds honest.
+    ("GLM 5.4", None),
+    // Added 2026-12-02 (the uncensored catch-up; see the header notes). All
+    // four name their base checkpoints in the listing text, so they ~proxy
+    // those bases' current reads and the app's uncensored flag marks them
+    // 🔓 independently of the proxy.
+    ("GLM 5.3 Uncensored", Some(32.0)), // ~proxy: GLM-5.3; refusal directions removed per the listing
+    ("Z.ai: GLM 5.3 Abliterated", Some(32.0)), // ~proxy: GLM-5.3; Z.ai's own refusal-removed FP8 build
+    ("Z.ai: GLM 5.3 Flash Abliterated", Some(28.0)), // ~proxy: GLM-5.3-Flash
+    ("DeepSeek V4.1 Flash 1017 Uncensored", Some(32.0)), // ~proxy: the 1017 build (listing names base_model DeepSeek-V4.1-Flash-1017; re-read with its base 2026-12-02)
     // Added 2026-11-12 for the 2026-11-03..11-12 window (see the header
     // notes): the index moved to v5.0.1 (2026-11-03, CritPt v2 regrade) and
     // Claude Fable 5.2 took the lead. Anthropic's most capable model
@@ -495,8 +635,8 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     ), // ~proxy: MiniMax M3.1 Flash; AA rates no page
     (
         "OrcaCyber: Qwen3.8 Flash Next Abliterated / Uncensored",
-        Some(29.0),
-    ), // ~proxy: AA's newly rated Qwen3.8-Flash-Next; AA rates no page
+        Some(28.0),
+    ), // ~proxy: AA's newly rated Qwen3.8-Flash-Next; AA rates no page (re-read with its base 2026-12-02: live 28.47)
     // Added 2026-10-28 (same-day second bump, hours after the v5.0
     // rebaseline): Google's Gemini 4 Carbon launched and took the index lead
     // at 59, read at high reasoning — the only effort it exposes (the Argon
@@ -524,16 +664,18 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     // re-read 55 → 46: the v5 scale pushed the open-weights frontier down
     // (now 12 points under the leader, up from 3), and its agentic gains
     // (Terminal-Bench 4.0 67%, AA-Briefcase 1,846 Elo) live on live boards.
+    // K3.1 Pro re-read again 46 → 47 with the v5.0.2 regrade (payload
+    // 46.55, live 2026-12-02); the FAQ's open-weights podium cites 47.
     ("GPT-6.1 Terra", Some(51.0)),
-    ("Kimi K3.1 Pro", Some(46.0)), // re-read 2026-10-28 (v5.0): was 55.0 at the 2026-10-24 entry
+    ("Kimi K3.1 Pro", Some(47.0)), // re-read 2026-12-02 (v5.0.2): payload 46.55; was 55.0 at the 2026-10-24 entry, 46.0 under v5.0
     // Added in the second 2026-10-23 bump (the full-table re-read; see the
-    // header notes). DeepSeek V4.1 Flash Uncensored is dealignai's uncensored
-    // finetune of the 1017 build (Surplus listed it 2026-10-21; "origin
-    // Experiential Labs", FP8); AA rates no page, but unlike most uncensored
-    // builds the listing names its base checkpoint, so the row ~proxies the
-    // 1017 measurement exactly the way Abliterated Large V2 ~proxies GLM-5.3
-    // — and the app's uncensored flag marks the listing independently of the
-    // proxy. MiMo-V2.6-Flash finally got its AA page (the unrated note had
+    // header notes). DeepSeek V4.1 Flash Uncensored was read as dealignai's
+    // uncensored finetune of the 1017 build per its own listing copy — but
+    // dealignai's LATER 1017-uncensored listing (2026-10-27) explicitly
+    // disambiguates the two SKUs and dates this one to the Sept-10 base,
+    // whose undated row is a v5 dash: nothing to proxy, so the row is
+    // unrated now (the 1017 build has its own uncensored row above).
+    // MiMo-V2.6-Flash finally got its AA page (the unrated note had
     // been waiting for it); re-read under v5.0 alongside its Pro sibling.
     // Inkling is Thinking Machines' model, listed on Surplus since
     // 2026-07-24 as an auto-proposed SKU ("from openrouter, venice. Awaiting
@@ -541,9 +683,9 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     // the only effort measured, so the row reads that. Inkling Small (26 →
     // 13 under v5.0) is a separate SKU with no Surplus listing and gets no
     // row.
-    ("DeepSeek V4.1 Flash Uncensored", Some(33.0)), // ~proxy: the 1017 build with refusals removed; AA rates no page (re-read with its base 2026-11-12)
+    ("DeepSeek V4.1 Flash Uncensored", None), // unrated: dealignai's Sept-10-base abliteration per the 1017 listing's own disambiguation; the undated base row is a v5 dash (was ~proxy 33.0)
     ("MiMo-V2.6-Flash", Some(27.0)),
-    ("Thinking Machines: Inkling", Some(12.0)), // xhigh, the only effort AA measured; `thinking machines` is not a stripped creator prefix
+    ("Thinking Machines: Inkling", Some(13.0)), // xhigh; re-read 2026-12-02 (v5.0.2): payload 12.53 → 13; `thinking machines` is not a stripped creator prefix
     // Added 2026-10-23 for AA's 2026-10-22 release; re-read under v5.0
     // (2026-10-28). Ling 3.1 Flash 1019 is the 1019 dated refresh of
     // inclusionAI's Flash family; like the other dated refreshes the release
@@ -596,7 +738,7 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     // generation's Super tier with native vision input; re-read 26 → 14.
     // Mistral Large 4's listing priced its matrix at $0.0000 (100%-off
     // launch window) and joins its Preview-read row below.
-    ("DeepSeek V4.1 Flash 1017", Some(33.0)), // re-read 2026-11-12 (v5.0.1): payload 32.59 → 33
+    ("DeepSeek V4.1 Flash 1017", Some(32.0)), // re-read 2026-12-02 (v5.0.2): payload 32.40 → 32 (was 32.59 → 33 under v5.0.1)
     ("NVIDIA Nemotron 3.5 Super VL", Some(14.0)),
     // Added 2026-10-15 for the Surplus listings of 2026-10-07..10-15;
     // re-read 2026-10-28 under v5.0. Claude Haiku 5.5 re-read 43 → 36 (max —
@@ -617,15 +759,16 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     // (2026-10-14) and the "Meta: Muse Spark 1.3" SKU join existing rows via
     // creator-prefix stripping; Muse Spark 1.3 keeps its v4.3.2 read (no v5
     // measurement yet).
-    ("Claude Haiku 5.5", Some(36.0)),
+    ("Claude Haiku 5.5", Some(37.0)), // re-read 2026-12-02 (v5.0.2): payload 36.54 → 37 (was 36.0)
     ("Abliterated Large V2", Some(32.0)), // ~proxy: GLM-5.3 with refusal directions removed; AA rates no page
     ("Muse Wonder", Some(44.0)),          // re-read 2026-11-12 (v5.0.1): payload 43.57 → 44
     ("Mistral Large 4", Some(26.0)), // re-read 2026-10-29 (v5.0): the GA build; was 25.0 off the deprecated Preview
     // Added 2026-09-30 (second same-day bump), re-read 2026-10-28 under
     // v5.0. Gemini 4 Argon re-read 53 → 50 at high reasoning — still the
-    // highest effort Argon exposes. `argon` is a codename, not a stripped
-    // deployment token, so the key joins nothing else.
-    ("Gemini 4 Argon", Some(50.0)),
+    // highest effort Argon exposes — then 50 → 51 with the v5.0.2 regrade
+    // (payload 50.51, live 2026-12-02). `argon` is a codename, not a
+    // stripped deployment token, so the key joins nothing else.
+    ("Gemini 4 Argon", Some(51.0)),
     // Added 2026-09-30 for the Surplus listings of 2026-09-29..09-30;
     // re-read 2026-10-28 under v5.0. GPT-6.1 Sol re-read 52 → 55 (max
     // effort) — the v5 scale now places it alongside GPT-6 Astra's 57, well
@@ -741,7 +884,7 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     ("Grok 4.1 Fast", None), // not re-measured on v5.0; unrated (was 11.0 on v4.3.2)
     ("Grok 4", None),
     ("NVIDIA Nemotron 3 Ultra 550B A55B", Some(12.0)), // re-read 2026-10-28 (v5.0): was 23.4; the board's short name aliases onto this row
-    ("NVIDIA Nemotron 3.5 Lightning 30B", None),
+    ("NVIDIA Nemotron 3.5 Lightning 30B", Some(6.0)), // gained a v5 read 2026-12-02 (v5.0.2 regrade): payload 5.53 → 6 (pre-v5 13.0 prior dropped; the board's short name fuzzy-joins at the 0.80 bar)
     ("Claude 4.5 Sonnet", None),
     ("Claude Opus 4.5", None),
     ("Kimi K2.5", None),
@@ -763,7 +906,7 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
     ("Qwen3 Coder 480B", None),
     ("Qwen3 Coder 480B Turbo", None), // same weights served faster; see SAME_WEIGHTS_SKU_ALIASES
     ("Gemma 4 31B", Some(4.0)), // re-read 2026-11-12 (v5.0.1): gained a v5 read (payload 4.38 → 4)
-    ("Gemma 4 26B A4B", None),
+    ("Gemma 4 26B A4B", Some(4.0)), // gained a v5 read 2026-12-02 (v5.0.2 regrade): payload 3.97 → 4 (pre-v5 16.7 prior dropped)
     ("Claude 4.5 Haiku", None),
     ("GPT-5.5 Instant", None),
     ("gpt-oss-120b", Some(4.0)), // re-read 2026-11-12 (v5.0.1): gained a v5 read (payload 3.82 → 4)
@@ -856,6 +999,8 @@ pub(crate) const SNAPSHOT_ROWS: &[(&str, Option<f64>)] = &[
 /// would fold onto GLM-5.3 instead of GLM-5.3-Flash) belong here instead.
 pub(crate) const SAME_WEIGHTS_SKU_ALIASES: &[(&str, &str, &str)] = &[
     // `reasoning.mode: "pro"` execution modes of the same weights.
+    ("GPT-6.2 Sol Pro", "GPT-6.2 Sol", "reasoning.mode: pro"),
+    ("GPT-6.2 Astra Pro", "GPT-6.2 Astra", "reasoning.mode: pro"),
     ("GPT-6.1 Sol Pro", "GPT-6.1 Sol", "reasoning.mode: pro"),
     ("GPT-6 Sol Pro", "GPT-6 Sol", "reasoning.mode: pro"),
     ("GPT-6 Luna Pro", "GPT-6 Luna", "reasoning.mode: pro"),
@@ -1020,7 +1165,6 @@ pub(crate) const PRE_V5_READS: &[(&str, f64)] = &[
     ("Grok 4.3", 25.4),
     ("Grok 4.1 Fast", 11.0),
     ("Grok 4", 22.0),
-    ("NVIDIA Nemotron 3.5 Lightning 30B", 13.0),
     ("Claude 4.5 Sonnet", 19.3),
     ("Claude Opus 4.5", 23.7),
     ("Kimi K2.5", 23.0),
@@ -1038,7 +1182,6 @@ pub(crate) const PRE_V5_READS: &[(&str, f64)] = &[
     ("Qwen3 Coder Next", 9.0),
     ("Qwen3 Coder 480B", 11.9),
     ("Qwen3 Coder 480B Turbo", 11.9),
-    ("Gemma 4 26B A4B", 16.7),
     ("Claude 4.5 Haiku", 15.4),
     ("GPT-5.5 Instant", 26.0),
     ("gpt-oss-20b", 9.0),
@@ -1098,6 +1241,30 @@ pub(crate) fn pre_v5_read(model: &str) -> Option<f64> {
         .iter()
         .find(|(name, _)| *name == model)
         .map(|(_, score)| *score)
+}
+
+/// Canonical keys and display names of UNRATED snapshot families documented
+/// as launched within [`CURRENT_GENERATION_DAYS`] of the snapshot date — the
+/// composite's current-generation coverage set (the GLM 5.4 rule): a listing
+/// no board measures yet still plots, at its prior, instead of vanishing off
+/// the chart until AA publishes a read. Legacy families without a documented
+/// recent launch date stay off (the unrated-disclosure dashboard in the row
+/// names remains their record).
+pub(crate) fn current_unrated_families() -> Vec<(String, String)> {
+    let snapshot_date =
+        chrono::NaiveDate::parse_from_str(ARTIFICIAL_ANALYSIS_SNAPSHOT_DATE, "%Y-%m-%d")
+            .expect("snapshot date parses");
+    let cutoff = snapshot_date - chrono::Duration::days(CURRENT_GENERATION_DAYS);
+    SNAPSHOT_ROWS
+        .iter()
+        .filter(|(_, score)| score.is_none())
+        .filter_map(|(model, _)| {
+            let released = crate::release_dates::release_date(model)?;
+            let date = chrono::DateTime::from_timestamp(released, 0)?.date_naive();
+            (date >= cutoff).then(|| (benchmark_model_key(model), (*model).to_owned()))
+        })
+        .filter(|(key, _)| !key.is_empty())
+        .collect()
 }
 
 /// `39.0` renders "39", `44.9` stays "44.9" — for the row-name disclosure.
@@ -1270,10 +1437,11 @@ mod tests {
             assert!((0.0..=58.0).contains(&est));
         }
         // Spot-check the families that drove the reported overranking.
+        // (Gemma 4 26B A4B left the table when AA re-measured it under
+        // v5.0.2, so its case went with the entry.)
         let cases = [
             ("Grok 4.5", 39.1, 26.0),
             ("GLM-5.2", 34.0, 21.0),
-            ("Gemma 4 26B A4B", 16.7, 10.0),
             ("Kimi K2.6", 27.5, 15.0),
         ];
         for (model, old, ceiling) in cases {
@@ -1316,6 +1484,9 @@ mod tests {
             .collect();
         for board_name in [
             "Inkling",
+            "Inkling 2 Small",
+            "Inkling 2 Mini",
+            "Command A+",
             "Nemotron 3 Ultra",
             "Muse Glimmer",
             "Beam 1.0",

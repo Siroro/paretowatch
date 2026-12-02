@@ -1,8 +1,9 @@
-//! Terminal-Bench 4.0 leaderboard via the Harbor API. 4.0 is live-only: it
-//! has no published snapshot to fall back to, so failures surface as errors
-//! rather than stale-gen data. (Terminal-Bench 3.0 was retired in 0.32.0 —
-//! superseded by 4.0, which AA's own v5 index switched to — and its
-//! GitHub-snapshot fallback went with it.)
+//! Terminal-Bench 4.1 leaderboard via the Harbor API. Live-only: there is no
+//! published snapshot to fall back to, so failures surface as errors rather
+//! than stale-gen data. (4.1 replaced 4.0 as the official board when AA's
+//! v5.0.2 index regraded on it — 2026-11-25 — and this fetch moved with it,
+//! the same way 3.0 was retired for 4.0 in 0.32.0. The 4-0-0 board is still
+//! served but its population froze at the previous generation.)
 
 use anyhow::{Result, anyhow};
 use reqwest::blocking::Client;
@@ -17,15 +18,15 @@ pub(crate) const TERMINAL_BENCH_HARBOR_URL: &str =
     "https://ofhuhcpkvzjlejydnvyd.supabase.co/functions/v1/leaderboard-read";
 pub(crate) const TERMINAL_BENCH_PACKAGE: &str = "terminal-bench/terminal-bench";
 
-/// Terminal-Bench 4.0: live Harbor leaderboard only. Unlike 3.0 there is no
-/// published GitHub snapshot to fall back to, so failures surface as errors
-/// rather than stale-gen data.
+/// Terminal-Bench 4.1: live Harbor leaderboard only. Like 4.0 there is no
+/// published snapshot to fall back to, so failures surface as errors rather
+/// than stale-gen data.
 pub(crate) fn fetch_terminal_bench_4(client: &Client) -> Result<Vec<Benchmark>> {
-    let rows = fetch_terminal_bench_version(client, TERMINAL_BENCH_4_LEADERBOARD, "4.0")
+    let rows = fetch_terminal_bench_version(client, TERMINAL_BENCH_4_LEADERBOARD, "4.1")
         .and_then(|value| parse_terminal_bench_harbor(&value))?;
     if rows.is_empty() {
         return Err(anyhow!(
-            "Terminal-Bench 4.0 Harbor leaderboard contained no usable rows"
+            "Terminal-Bench 4.1 Harbor leaderboard contained no usable rows"
         ));
     }
     Ok(rows)
@@ -144,7 +145,7 @@ pub(crate) fn parse_terminal_bench_harbor(root: &Value) -> Result<Vec<Benchmark>
                 let total = uncached + cached + output;
                 (total > 0.0).then_some(total)
             });
-        // 4.0 publishes n_trials at the row top level and inside metrics;
+        // 4.x publishes n_trials at the row top level and inside metrics;
         // some rows only carry the metrics copy. A top-level `null` must not
         // defeat that fallback: `and_then` before `or_else` so a JSON null
         // reads as absent instead of winning the slot.
@@ -203,7 +204,7 @@ mod tests {
         ));
         assert!(rows.iter().any(|row| row.kind == BenchmarkKind::Model
             && row.agent.as_deref() == Some("mini-SWE-agent")));
-        // 4.0 publishes n_trials both inside metrics and at the row top level;
+        // 4.x publishes n_trials both inside metrics and at the row top level;
         // the tokens-per-task estimate uses it either way.
         let row = rows.first().unwrap();
         assert!((row.tokens_per_task.unwrap() - 6527147637f64 / 330.0).abs() < 1e-6);

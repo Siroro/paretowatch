@@ -284,7 +284,14 @@ fn live_aa_boards_reconcile_with_published_values() {
 
     // family key -> (index value, preference rank of the variant read, name)
     let mut table_index: BTreeMap<String, (f64, usize, String)> = BTreeMap::new();
-    let mut table_speed: BTreeMap<String, ((f64, f64), usize, String)> = BTreeMap::new();
+    // (family key, effort, non-reasoning) -> (time-per-task min, first-answer
+    // s) — the v5.0.2 table lists ONE row per family (its displayed variant),
+    // so speed reconciles per variant, not per fold. The "Speed" header is a
+    // column group: cells[3] is time-per-task (minutes), cells[4] is the
+    // first-answer-token seconds the app's speed snapshot continues.
+    // (SpeedVariant/SpeedValues are defined at the payload extraction below;
+    // both maps share the shape.)
+    let mut table_speed: BTreeMap<SpeedVariant, SpeedValues> = BTreeMap::new();
     for cells in table(&models_html) {
         let Some((key, name, effort, non_reasoning)) = classify_aa_name(&cells[0]) else {
             continue;
@@ -292,7 +299,12 @@ fn live_aa_boards_reconcile_with_published_values() {
         if key.is_empty() {
             continue;
         }
-        if let Ok(value) = cells[3].trim().parse::<f64>()
+        // The v5.0.2 server table (2026-11) reshuffled its columns: the
+        // model name is cells[0], then Intelligence, Price, Speed, Latency
+        // (first-answer token), Features. The old layout carried
+        // Intelligence at index 3, which now reads the Speed column and
+        // mismatched nearly every family.
+        if let Ok(value) = cells[1].trim().parse::<f64>()
             && (0.0..=100.0).contains(&value)
         {
             let rank = variant_preference(effort.as_deref(), non_reasoning);
@@ -300,18 +312,19 @@ fn live_aa_boards_reconcile_with_published_values() {
                 table_index.insert(key.clone(), (value, rank, name.clone()));
             }
         }
-        // Through v5.0 the table published Speed (tok/s) + Latency columns;
-        // the v5.0.1 layout (2026-11) dropped the tok/s column and publishes
-        // Time-per-Task (min) + First Answer Token (s). Only the first-answer
-        // column still reconciles the app's speed snapshot; tok/s has no
-        // table counterpart anymore and is checked for coverage only.
-        if cells.len() >= 7
-            && let Ok(first_answer_s) = cells[6].trim().parse::<f64>()
-        {
-            let rank = crate::fetch::aa_speed::speed_variant_rank(effort.as_deref(), non_reasoning);
-            if table_speed.get(&key).is_none_or(|(_, old, _)| rank > *old) {
-                table_speed.insert(key.clone(), ((f64::NAN, first_answer_s), rank, name));
-            }
+        let parse_cell = |raw: &str, lo: f64, hi: f64| -> Option<f64> {
+            raw.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| (lo..=hi).contains(v))
+        };
+        let time_per_task_min = parse_cell(&cells[3], 0.0, 3000.0);
+        let first_answer_s = parse_cell(&cells[4], 0.0, 100000.0);
+        if time_per_task_min.is_some() || first_answer_s.is_some() {
+            table_speed.insert(
+                (key, effort, non_reasoning),
+                (time_per_task_min, first_answer_s),
+            );
         }
     }
     println!("index table: {} scored families", table_index.len());
@@ -377,42 +390,172 @@ fn live_aa_boards_reconcile_with_published_values() {
     );
 
     // ------------------------------------------------------------------
-    // B. Standardized speed: the table's First-Answer-Token column vs the
-    //    app's speed snapshot TTFT, both folded to the calmest variant. The
-    //    tok/s median has no table column since v5.0.1 — coverage only.
+    // B. Standardized speed, per variant. The v5.0.2 table lists ONE row per
+    //    family (its displayed variant), so folding both sides by the
+    //    calmest-variant rule no longer pairs them (the table may display a
+    //    variant the fold never picks). Two channels instead, over the same
+    //    fetch: each table row is reconciled against the payload record of
+    //    the SAME (family, effort, non-reasoning) triple, and the app's
+    //    folded snapshot entry is reconciled against the payload record of
+    //    the variant its calmest-rank fold selects.
     // ------------------------------------------------------------------
     let speed: AaSpeedSnapshot = speed_result.expect("AA speed snapshot parse failed");
-    let mut speed_checked = 0;
+    let speed_field = |key: &str| {
+        regex::Regex::new(&format!(
+            r#"\\?"{key}\\?":(null|-?[0-9]+\.?[0-9]*(?:[eE][+-]?[0-9]+)?)"#
+        ))
+        .expect("field regex")
+    };
+    let tps_re = speed_field("outputSpeed");
+    let tfa_re = speed_field("timeToFirstAnswerToken");
+    let parse_field =
+        |raw: &str| -> Option<f64> { (raw != "null").then_some(raw.parse::<f64>().ok()).flatten() };
+    let speed_names = crate::fetch::parse::rsc_short_names(&models_html);
+    let tps_records: Vec<(usize, Option<f64>)> = tps_re
+        .captures_iter(&models_html)
+        .map(|c| {
+            let caps = c.extract::<1>().1;
+            (c.get(0).expect("match").start(), parse_field(caps[0]))
+        })
+        .collect();
+    let tfa_records: Vec<(usize, Option<f64>)> = tfa_re
+        .captures_iter(&models_html)
+        .map(|c| {
+            let caps = c.extract::<1>().1;
+            (c.get(0).expect("match").start(), parse_field(caps[0]))
+        })
+        .collect();
+    /// (family key, effort, non-reasoning) → payload speed values.
+    type SpeedVariant = (String, Option<String>, bool);
+    /// (median tok/s, first-answer seconds).
+    type SpeedValues = (Option<f64>, Option<f64>);
+    let mut payload_speed: BTreeMap<SpeedVariant, SpeedValues> = BTreeMap::new();
+    let mut payload_speed_all: BTreeMap<SpeedVariant, Vec<SpeedValues>> = BTreeMap::new();
+    for (idx, (start, tps)) in tps_records.iter().enumerate() {
+        let end = tps_records
+            .get(idx + 1)
+            .map(|(next, _)| *next)
+            .unwrap_or(models_html.len());
+        let tfa = tfa_records
+            .iter()
+            .find(|(pos, _)| *pos > *start && *pos < end)
+            .and_then(|(_, v)| *v);
+        let Some(short) = crate::fetch::parse::short_name_before(&speed_names, *start, None) else {
+            continue;
+        };
+        let Some((key, _, effort, non_reasoning)) = classify_aa_name(short) else {
+            continue;
+        };
+        if key.is_empty() {
+            continue;
+        }
+        // First record wins per variant for the fold comparison, matching
+        // the app fold's `rank > *old` keep-first semantics: the payload
+        // occasionally carries the same (family, effort) twice (Qwen3 Omni
+        // 30B A3B ships two bare records), and the fold rates the one it saw
+        // first. Every record is kept for the table comparison, because
+        // AA's own table may display either duplicate.
+        payload_speed
+            .entry((key.clone(), effort.clone(), non_reasoning))
+            .or_insert((*tps, tfa));
+        payload_speed_all
+            .entry((key, effort, non_reasoning))
+            .or_default()
+            .push((*tps, tfa));
+    }
+    assert!(
+        payload_speed.len() >= 40,
+        "per-variant payload speed extraction found only {} records",
+        payload_speed.len()
+    );
+
+    // Channel 1: every table row's first-answer latency vs the payload
+    // records of the same variant — passing when ANY duplicate record
+    // matches, because AA's own table may display either (Qwen3 Omni 30B
+    // A3B). The table displays two decimals. The table's "Speed" column is
+    // Time-per-Task in MINUTES — the header is a column group, and no tok/s
+    // column exists — so tok/s reconciles only through channel 2.
+    let mut table_checked = 0;
+    let mut table_mismatched = 0;
+    for (variant, (_, tfa)) in &table_speed {
+        let Some(records) = payload_speed_all.get(variant) else {
+            continue;
+        };
+        let Some(t) = tfa else {
+            continue;
+        };
+        table_checked += 1;
+        if !records
+            .iter()
+            .any(|(_, p)| p.is_some_and(|p| (t - p).abs() <= 0.6))
+        {
+            table_mismatched += 1;
+            println!(
+                "  speed {variant:?} table ttft {t:.2}s payload {:?}  <-- MISMATCH",
+                records.iter().filter_map(|(_, p)| *p).collect::<Vec<_>>()
+            );
+        }
+    }
+
+    // Channel 2: the app's folded entry vs the payload record of the variant
+    // its calmest-rank fold selects (same parse fields, so near-exact).
+    let mut fold_checked = 0;
+    let mut fold_mismatched = 0;
     let mut tps_covered = 0;
-    let mut speed_mismatched = 0;
     for entry in &speed.entries {
         if entry.median_tps.is_some() {
             tps_covered += 1;
         }
-        let Some(((_, table_ttft), _, _)) = table_speed.get(&entry.key) else {
+        let mut best: Option<(usize, Option<f64>, Option<f64>)> = None;
+        for (variant, values) in &payload_speed {
+            if variant.0 != entry.key {
+                continue;
+            }
+            let rank = crate::fetch::aa_speed::speed_variant_rank(variant.1.as_deref(), variant.2);
+            if best.is_none_or(|(old, _, _)| rank > old) {
+                best = Some((rank, values.0, values.1));
+            }
+        }
+        let Some((_, payload_tps, payload_tfa)) = best else {
             continue;
         };
-        speed_checked += 1;
-        if let Some(app_ttft) = entry.median_ttft_s
-            && (app_ttft - table_ttft).abs() > 0.6
-        {
-            speed_mismatched += 1;
-            println!(
-                "  speed {:<30} app ttft {app_ttft:.2}s table {table_ttft:.2}s  <-- MISMATCH",
-                entry.name
-            );
+        if let (Some(app), Some(payload)) = (entry.median_tps, payload_tps) {
+            fold_checked += 1;
+            if (app - payload).abs() > 1e-6 {
+                fold_mismatched += 1;
+                println!(
+                    "  speed {:<30} app tok/s {app:.2} payload {payload:.2}  <-- MISMATCH",
+                    entry.name
+                );
+            }
+        }
+        if let (Some(app), Some(payload)) = (entry.median_ttft_s, payload_tfa) {
+            fold_checked += 1;
+            if (app - payload).abs() > 1e-6 {
+                fold_mismatched += 1;
+                println!(
+                    "  speed {:<30} app ttft {app:.2}s payload {payload:.2}s  <-- MISMATCH",
+                    entry.name
+                );
+            }
         }
     }
     println!(
-        "speed: {speed_checked} families' TTFT reconciled, {tps_covered} with median tok/s, {speed_mismatched} mismatches"
+        "speed: {table_checked} table-vs-payload values reconciled ({table_mismatched} mismatches), \
+         {fold_checked} app-fold values reconciled ({fold_mismatched} mismatches), \
+         {tps_covered} entries with payload tok/s"
     );
     assert_eq!(
-        speed_mismatched, 0,
-        "AA speed snapshot disagrees with the published table"
+        table_mismatched, 0,
+        "AA speed table disagrees with the payload records"
+    );
+    assert_eq!(
+        fold_mismatched, 0,
+        "AA speed snapshot disagrees with the payload records"
     );
     assert!(
-        speed_checked >= 25,
-        "speed reconciliation covered only {speed_checked} families"
+        table_checked >= 25 && fold_checked >= 25,
+        "speed reconciliation covered too little: table {table_checked}, fold {fold_checked}"
     );
 
     // ------------------------------------------------------------------

@@ -33,14 +33,17 @@ use crate::model_id::benchmark_model_key;
 /// conventions so the same normalized key joins both the snapshot rows and
 /// the Surplus catalog listings.
 pub(crate) const RELEASE_DATES: &[(&str, &str)] = &[
-    // Documented launches and listings (snapshot notes).
+    // Documented launches and listings (snapshot notes; AA's releases
+    // registry for rows its leaderboard names).
+    ("GLM 5.4", "2026-11-23"), // Z.ai flagship launch; unrated on every board — its date drives the composite's current-generation coverage
+    ("Gemini 4 Neon", "2026-11-18"), // AA evaluated every effort on launch day; Surplus listing still pending
     ("Gemini 4 Hydrogen", "2026-11-12"), // AA evaluated every effort on launch day; Surplus listing still pending
     ("Claude Fable 5.2", "2026-11-09"),  // evaluated and listed 2026-11-09; new AA leader at 65
     ("Muse Ember", "2026-11-09"),        // evaluated and listed 2026-11-09
     ("Tencent Hy4", "2026-11-04"), // GA evaluated and listed 2026-11-04; the Aug preview is a different build
     ("Mistral Large 4", "2026-10-29"), // GA build; the deprecated Preview read (2026-10-06) is not the release
     ("Gemini 4 Carbon", "2026-10-28"), // launched hours after the 2026-10-28 morning rebaseline
-    ("GPT-6.1 Terra", "2026-10-28"),   // entered with the v5.0 rebaseline bump
+    ("GPT-6.1 Terra", "2026-10-26"), // AA's releases registry launch date (2026-10-28 rebaseline bump read it first)
     ("Kimi K3.1 Pro", "2026-10-24"), // launch bump; OpenRouter-first, ahead of its Surplus listing
     ("DeepSeek V4.1 Flash Uncensored", "2026-10-21"), // Surplus listed 2026-10-21
     ("Muse Wonder", "2026-10-14"),   // listed 2026-10-14

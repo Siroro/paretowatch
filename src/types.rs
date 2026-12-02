@@ -17,7 +17,7 @@ pub(crate) const ARTIFICIAL_ANALYSIS_URL: &str =
 pub(crate) const AA_3D_URL: &str = "https://artificialanalysis.ai/evaluations/aa-3d";
 /// The Harbor leaderboard name Terminal-Bench is read from — shared by the
 /// fetcher's POST body and the display URL's `leaderboard=` parameter.
-pub(crate) const TERMINAL_BENCH_4_LEADERBOARD: &str = "4-0-0";
+pub(crate) const TERMINAL_BENCH_4_LEADERBOARD: &str = "4-1-0";
 
 /// Named workload mixes the Settings editor and the chart sidebar offer.
 /// The first entry is also the reset fallback in the app shell.
@@ -297,7 +297,7 @@ impl BenchmarkSource {
             Self::CompositeAgentic => "Composite (capability)",
             Self::CompositeDeployment => "Composite (deployment)",
             Self::ArtificialAnalysisSnapshot => "Artificial Analysis (live + snapshot)",
-            Self::TerminalBench4 => "Terminal-Bench 4.0",
+            Self::TerminalBench4 => "Terminal-Bench 4.1",
             Self::DeepSWE11 => "DeepSWE v1.1",
             Self::LiveBench => "LiveBench",
             Self::DesignArena => "Frontend Design Elo (Design Arena)",
@@ -426,7 +426,7 @@ impl BenchmarkSource {
             Self::CompositeAgentic | Self::CompositeDeployment => "",
             Self::ArtificialAnalysisSnapshot => ARTIFICIAL_ANALYSIS_URL,
             Self::TerminalBench4 => {
-                "https://hub.harborframework.com/datasets/terminal-bench/terminal-bench/latest?tab=leaderboard&leaderboard=4-0-0"
+                "https://hub.harborframework.com/datasets/terminal-bench/terminal-bench/latest?tab=leaderboard&leaderboard=4-1-0"
             }
             Self::DeepSWE11 => "https://deepswe.datacurve.ai/",
             Self::LiveBench => "https://livebench.ai/",

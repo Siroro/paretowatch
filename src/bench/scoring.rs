@@ -189,7 +189,12 @@ pub(crate) fn huber_weight(residual_abs: f64, scale: f64) -> f64 {
 pub(crate) const DOWNWEIGHT_DISCLOSURE_THRESHOLD: f64 = 0.95;
 
 pub(crate) fn evidence_tier(coverage: f64) -> &'static str {
-    if coverage >= 0.60 {
+    if coverage <= 0.0 {
+        // The current-generation coverage floor: zero population-scaled
+        // weight means no board measured the model at all, which deserves a
+        // different disclosure than "sparse".
+        "no board evidence"
+    } else if coverage >= 0.60 {
         "strong evidence"
     } else if coverage >= 0.35 {
         "moderate evidence"
@@ -805,6 +810,18 @@ pub(crate) fn build_agentic_composite(
         all_keys.extend(rows.keys().cloned());
     }
 
+    // Current-generation coverage floor (the GLM 5.4 rule): unrated snapshot
+    // families documented as launched within a quarter of the snapshot date
+    // join the population as prior-only keys, so a listing no board measures
+    // yet still plots — at the neutral prior, "estimated", zero coverage —
+    // instead of being invisible until AA publishes a read. The display name
+    // rides along so the synthesized row keeps the family's proper spelling.
+    let current_generation: std::collections::HashMap<String, String> =
+        crate::artificial_analysis_snapshot::current_unrated_families()
+            .into_iter()
+            .collect();
+    all_keys.extend(current_generation.keys().cloned());
+
     let mut out = Vec::new();
     for key in all_keys {
         // (source, effective weight, base weight, percentile, raw score)
@@ -907,6 +924,7 @@ pub(crate) fn build_agentic_composite(
             && pure_aa_prior.is_none()
             && board_est_prior.is_none()
             && contribs.is_empty()
+            && !current_generation.contains_key(&key)
         {
             continue;
         }
@@ -993,6 +1011,13 @@ pub(crate) fn build_agentic_composite(
                 format!("{} {:.1}", source.short_label(), raw_score)
             });
         }
+        // Prior-only rows carry no board method at all; say so instead of
+        // rendering an empty tail.
+        let method = if parts.is_empty() {
+            "no board evidence yet".to_owned()
+        } else {
+            parts.join(" · ")
+        };
 
         // A 0-source row plots its standing alone (the prior); labeling it
         // "measured" would claim board evidence the composite never weighed
@@ -1004,9 +1029,19 @@ pub(crate) fn build_agentic_composite(
             ("measured", measured)
         };
 
-        let mut representative = representative.unwrap_or(Benchmark {
-            slug: key.clone(),
-            name: key.clone(),
+        let mut representative = representative.unwrap_or_else(|| Benchmark {
+            // Prior-only rows have no board row to borrow a name from; the
+            // current-generation map carries the family's display spelling
+            // (the snapshot row's own name) so the disclosure reads
+            // "GLM 5.4 [estimated …]" rather than the raw canonical key.
+            slug: current_generation
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| key.clone()),
+            name: current_generation
+                .get(&key)
+                .cloned()
+                .unwrap_or_else(|| key.clone()),
             creator: String::new(),
             overall: Some(score),
             coding: Some(score),
@@ -1036,7 +1071,7 @@ pub(crate) fn build_agentic_composite(
             contribs.len(),
             prior_label,
             pending,
-            parts.join(" · "),
+            method,
         );
         representative.overall = Some(score);
         representative.coding = Some(score);
@@ -1397,10 +1432,12 @@ mod tests {
         // The regression the 2026-10-28 unrating introduced: families the v5
         // index has not re-measured lost their real prior to the neutral
         // cohort median and overranked models the same rebaseline had
-        // re-measured downward. Gemma 4 31B (pre-v5 15.4, ~est 7.2) and
-        // Claude Haiku 5.5 (measured 36, a mid-cohort standing) get IDENTICAL
-        // board evidence; the carried read must keep Gemma well below Haiku
+        // re-measured downward. GLM-5.2 (pre-v5 34.0, ~est ~20) and Claude
+        // Haiku 5.5 (measured, a mid-cohort standing) get IDENTICAL board
+        // evidence; the carried read must keep GLM-5.2 well below Haiku
         // instead of letting both sit at the median the unrating implied.
+        // (Gemma 4 26B A4B — the original fixture — left the ~est table when
+        // AA re-measured it under v5.0.2.)
         let mk =
             |name: &str, score: f64| score_benchmark(name, score, None, None, BenchmarkKind::Model);
         let mut sets = HashMap::new();
@@ -1413,7 +1450,7 @@ mod tests {
         sets.insert(
             BenchmarkSource::DeepSWE11,
             vec![
-                mk("Gemma 4 26B A4B", 30.0),
+                mk("GLM-5.2", 30.0),
                 mk("Claude Haiku 5.5", 30.0),
                 mk("DeepSeek V4 Pro 0813", 25.0),
                 mk("MiMo-V2.6-Pro", 33.0),
@@ -1432,35 +1469,84 @@ mod tests {
             "mini-SWE-agent",
             CompositeFlavor::Capability,
         );
-        let gemma = composite
+        let glm = composite
             .iter()
-            .find(|b| benchmark_model_key(&b.slug) == "gemma 4 26b a4b")
+            .find(|b| benchmark_model_key(&b.slug) == "glm 5 2")
             .unwrap();
         let haiku = composite
             .iter()
             .find(|b| benchmark_model_key(&b.slug) == "haiku 5 5")
             .unwrap();
         assert!(
-            gemma.agentic_coding.unwrap() + 5.0 < haiku.agentic_coding.unwrap(),
+            glm.agentic_coding.unwrap() + 5.0 < haiku.agentic_coding.unwrap(),
             "identical evidence must not rate the ~est-bottom family near the mid-cohort \
-             family: gemma {} vs haiku {}",
-            gemma.agentic_coding.unwrap(),
+             family: glm {} vs haiku {}",
+            glm.agentic_coding.unwrap(),
             haiku.agentic_coding.unwrap()
         );
         assert!(
-            gemma.agentic_coding.unwrap() < 30.0,
-            "the neutral-median regression: gemma {} should sit in ~est-prior territory",
-            gemma.agentic_coding.unwrap()
+            glm.agentic_coding.unwrap() < 30.0,
+            "the neutral-median regression: glm {} should sit in ~est-prior territory",
+            glm.agentic_coding.unwrap()
         );
         assert!(
-            gemma.name.contains("prior AA ~est"),
+            glm.name.contains("prior AA ~est"),
             "the estimate must be disclosed: {}",
-            gemma.name
+            glm.name
         );
         assert!(
             haiku.name.contains("prior AA 4"),
             "a measured family keeps its measured prior: {}",
             haiku.name
+        );
+    }
+
+    #[test]
+    fn current_generation_unrated_family_plots_at_its_neutral_prior() {
+        // The GLM 5.4 rule: a listed flagship no board measures yet must not
+        // vanish off the chart. It enters the composite as a prior-only row —
+        // estimated neutral standing, zero sources, fully disclosed — until
+        // AA publishes a read and the live overlay replaces dash and estimate
+        // together. Legacy unrated families (no documented recent launch)
+        // stay off, so the floor is curated, not a catalog dump.
+        let mut sets = HashMap::new();
+        sets.insert(
+            BenchmarkSource::ArtificialAnalysisSnapshot,
+            crate::artificial_analysis_snapshot::artificial_analysis_snapshot(),
+        );
+        let composite = build_agentic_composite(
+            &sets,
+            ComparisonMode::ModelCapability,
+            "mini-SWE-agent",
+            CompositeFlavor::Capability,
+        );
+        let glm54 = composite
+            .iter()
+            .find(|b| benchmark_model_key(&b.slug) == "glm 5 4")
+            .expect("GLM 5.4 must keep a composite row");
+        assert!(
+            (glm54.agentic_coding.unwrap() - 50.0).abs() < 1e-9,
+            "{}",
+            glm54.name
+        );
+        assert!(glm54.name.contains("estimated"), "{}", glm54.name);
+        assert!(glm54.name.contains("prior neutral 50th"), "{}", glm54.name);
+        assert!(
+            glm54.name.contains("no board evidence yet"),
+            "{}",
+            glm54.name
+        );
+        assert!(
+            glm54.name.starts_with("GLM 5.4 ["),
+            "the row must keep the family's display spelling: {}",
+            glm54.name
+        );
+        // The curated floor excludes legacy families AA never measured.
+        assert!(
+            !composite
+                .iter()
+                .any(|b| benchmark_model_key(&b.slug) == "gpt 5 2"),
+            "GPT-5.2 (no documented recent launch) must not gain a prior-only row"
         );
     }
 
@@ -2271,7 +2357,9 @@ mod tests {
         // The unmeasured standing must be disclosed, not silent.
         assert!(fable.name.contains("0 sources"), "{}", fable.name);
         assert!(fable.name.contains("prior AA 100th"), "{}", fable.name);
-        assert!(fable.name.contains("sparse evidence"), "{}", fable.name);
+        // Zero population-scaled evidence weight is its own tier now —
+        // "sparse" would claim at least some board had measured it.
+        assert!(fable.name.contains("no board evidence"), "{}", fable.name);
         assert!(fable.name.contains("boards pending"), "{}", fable.name);
     }
 

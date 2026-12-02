@@ -1,3 +1,103 @@
+# Unreleased — 2026-12-02 benchmark sweep (0.36.0)
+
+The benchmark sweep for the 2026-11-13..12-02 window, plus four upstream-
+format repairs the sweep's live audits surfaced. The AA Intelligence Index
+moved to v5.0.2 (late November — "Terminal-Bench 4.1 replaces Terminal-Bench
+4.0, and FrontierCode-AA 2.0 is regraded": a same-scale regrade), and the
+headline user fix: **GLM 5.4 now plots on the Pareto chart**.
+
+## GLM 5.4 (and the current-generation coverage floor)
+
+GLM 5.4 — Z.ai's flagship successor to GLM-5.3, listed 2026-11-23 — had **no
+benchmark presence anywhere** (no AA page, no board row), so the composite
+skip-listed it and the model vanished off the Pareto chart entirely. The
+composite now carries a curated coverage floor: unrated snapshot families
+**documented as launched within a quarter of the snapshot date** enter the
+composite at their priors as prior-only rows — "estimated 50.0 · adjusted
+50.0 · no board evidence · 0 sources · prior neutral 50th · no board evidence
+yet" — instead of being invisible. Zero coverage confidence keeps the score
+exactly at the neutral prior (nothing is invented), the label says
+"estimated" everywhere, and the moment AA publishes a read the live overlay
+replaces dash and estimate together. Legacy families AA never measured (no
+documented recent launch) stay off, so the floor is curated rather than a
+catalog dump. GLM 5.4 is the first member; its row carries `None` on the AA
+board until AA rates it — the row is deliberately NOT a GLM-5.3 proxy (a new
+flagship generation is a different build).
+
+## Fixed (upstream format drift, found by the live validation suite)
+
+- **AA server table reshuffled its columns** (v5.0.2): Intelligence moved
+  from the fourth cell to the second and Speed/Latency returned, so the
+  live reconcile read Speed numbers as Intelligence values and mismatched
+  45 of 48 families (the app's payload parse was always correct — its reads
+  match AA's own FAQ numbers). The reconcile reads the new layout now.
+- **The speed table lists one row per family** (its displayed variant), and
+  its "Speed" column turned out to be Time-per-Task in minutes — a column
+  group header, with no tok/s column at all — so folding both sides to the
+  calmest variant no longer pairs them and the old tok/s reconcile read
+  minutes as tok/s. The reconcile now pairs each table row with the payload
+  record of the *same* variant (first-answer seconds), and separately checks
+  the app's folded entry against the payload record of the variant its fold
+  selects — duplicate payload records (Qwen3 Omni 30B A3B ships two bare
+  ones) reconcile against whichever copy AA's table displays.
+- **FrontierCode 1.1's data export 404'd** — Cognition renamed
+  `frontiercode-leaderboard/data.json` to `frontier-code/data.json` and
+  dropped the `v1_1` version wrapper (flat 2.0-style schema). The fetch
+  points at the new URL; the parser understands both shapes.
+- **Terminal-Bench 4.0 → 4.1**: AA's v5.0.2 index regraded on Terminal-Bench
+  4.1 and Harbor now serves the `4-1-0` board (68 rows, GPT-6.2 Astra at the
+  top) while `4-0-0` froze at the previous generation. The fetch moved with
+  it (the 0.32.0 precedent), the labels say 4.1, and `CACHE_VERSION` is
+  bumped so cached 4.0 rows cold-refresh deliberately.
+
+## Data (bundled AA snapshot → v5.0.2, 2026-12-02)
+
+- Leader unchanged: Claude Fable 5.2 (live 64.77 → 65), so the calibration
+  keeps its anchors.
+- New rows: OpenAI's **GPT-6.2 Astra** (62 at max, the new OpenAI flagship,
+  listed 2026-11-18 at $8/$40) and **GPT-6.2 Sol** (57 at max, $2/$10), each
+  with a same-price `reasoning.mode: "pro"` SKU joining through the
+  same-weights alias table; Google's **Gemini 4 Neon** (62 at xhigh, between
+  Fable 5.2 and Astra — no Surplus listing yet, the Argon pattern);
+  Alibaba's **Qwen 4 Max** (43, listed 2026-11-16); Amazon's **Ergo** (38,
+  the FAQ's #2 open-weights model, listed 2026-12-02); and Thinking
+  Machines' **Inkling 2 Small** (31, listed 2026-11-13) and **Inkling 2
+  Mini** (20, listed 2026-11-21), aliased onto their prefixed display names
+  like the original Inkling (plus **Command A+** → the Cohere row, so the
+  live overlay updates the bundled row instead of adding a duplicate).
+- Drift re-reads past rounding: Gemini 4 Argon 50→51, Kimi K3.1 Pro 46→47,
+  Claude Haiku 5.5 36→37, DeepSeek V4.1 Flash 1017 33→32, Inkling 12→13,
+  and the OrcaCyber Qwen3.8-Flash-Next proxy 29→28 with its base.
+- First v5 reads: **Gemma 4 26B A4B** (4) and **Nemotron 3.5 Lightning 30B**
+  (6); their pre-v5 prior entries are dropped.
+- Uncensored catch-up (three listings the 2026-11-12 sweep predates, all
+  naming their base checkpoints → ~proxy rows): **GLM 5.3 Uncensored**
+  (2026-10-24), **Z.ai: GLM 5.3 Abliterated** (2026-11-14), **Z.ai: GLM 5.3
+  Flash Abliterated** (2026-11-18), and **DeepSeek V4.1 Flash 1017
+  Uncensored** (2026-10-27, `base_model DeepSeek-V4.1-Flash-1017`).
+  Conversely **DeepSeek V4.1 Flash Uncensored** (2026-10-21) *loses* its
+  proxy: dealignai's own 1017 listing dates the older SKU to the Sept-10
+  base, whose undated row is a v5 dash — nothing to proxy, so it is unrated
+  now (Abliterated Large Flash, same undated base, stays unrated).
+- GLM 5.4 added as an unrated row (see above); release date 2026-11-23
+  drives the coverage floor. Gemini 4 Neon (2026-11-18) documented; GPT-6.1
+  Terra's launch date corrected to 2026-10-26 off AA's releases registry.
+- Newly unrated listings documented: MiMo-V2.6-Flash-MOPD (Xiaomi's updated
+  Flash checkpoint — a distinct build, now fenced off by a
+  `DISTINCT_BUILD_NON_JOINS` entry after the live join audit flagged it
+  riding the Flash row on five boards), Tencent Hy4 flash, Meituan LongCat
+  2.5 (AA rates LongCat 2.0), Inception Mercury 3 (AA rates Mercury 2.5),
+  StepFun's Step 5 Preview listing (AA deprecated the preview and rates the
+  2026-11-30 GA as "Step 5" — a different build; the GA has no Surplus
+  listing), Mistral Pixtral Large 2502, and Voxtral Mini 3B 2507. AA-rated
+  families with no Surplus listing still get no rows (Step 5 GA 40, Muse
+  Wonder Full 50, ERNIE 5.5 Flash Preview 31, JoyAI-VL 28, Ling-3.2-air 23,
+  Quasar 1.2 358B 23, the K2 Horizon family, Solar Pro 4 14, Mi:dm K 3.0
+  Pro 11, A.X-K2 9, LFM3-1.7B 6, Gemma 4 E4B 5, Mistral Medium 3.5 5,
+  North Mini Code 3, LFM3-VL-2B 2).
+
+---
+
 # Unreleased — 2026-11-12 bug-audit sweep (0.35.1)
 
 A full-codebase bug audit (fetch/parsing, core domain, UI, persistence/infra —

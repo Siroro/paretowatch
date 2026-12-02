@@ -21,6 +21,12 @@ pub(crate) fn alias_display_name(base: &str) -> &str {
         // Surplus lists "Thinking Machines: Inkling"; the creator prefix is
         // not one benchmark matching strips.
         "Inkling" => "Thinking Machines: Inkling",
+        // The Inkling 2 generation (listed 2026-11) reads the same way.
+        "Inkling 2 Small" => "Thinking Machines: Inkling 2 Small",
+        "Inkling 2 Mini" => "Thinking Machines: Inkling 2 Mini",
+        // Cohere's board name carries no creator prefix; the snapshot row
+        // (and the Surplus listing) do.
+        "Command A+" => "Cohere: Command A+",
         // The v5.0 (2026-10-28) boards drop parameter counts and creator
         // prefixes from these names; the snapshot rows (and Surplus display
         // names) carry the full forms, so alias them rather than rely on the

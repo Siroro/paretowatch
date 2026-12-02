@@ -669,7 +669,7 @@ impl ParetoWatchApp {
             BenchmarkSource::ArtificialAnalysisSnapshot => format!(
                 "AA Intelligence Index (live over {ARTIFICIAL_ANALYSIS_SNAPSHOT_DATE} snapshot)"
             ),
-            BenchmarkSource::TerminalBench4 => "Terminal-Bench 4.0 accuracy".to_owned(),
+            BenchmarkSource::TerminalBench4 => "Terminal-Bench 4.1 accuracy".to_owned(),
             BenchmarkSource::DeepSWE11 => "DeepSWE v1.1 pass@1".to_owned(),
             BenchmarkSource::LiveBench => format!("LiveBench {} score", self.benchmark_metric.label()),
             BenchmarkSource::DesignArena => "Design Arena Elo".to_owned(),

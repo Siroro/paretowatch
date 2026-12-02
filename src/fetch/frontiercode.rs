@@ -5,10 +5,12 @@
 //! leaderboard page loads from static JSON exports; the headline number is
 //! the best `new_score` across reasoning efforts on the `main` subset.
 //!
-//! Two boards live alongside each other: 1.1 (and the original 1.0) under the
-//! versioned `frontiercode-leaderboard` export, and the current 132-task 2.0
-//! suite under its own flat `frontier-code-2.0` export — same schema, no
-//! version wrapper.
+//! Two boards live alongside each other: the 1.1 (and original 1.0) history
+//! board, and the current 132-task 2.0 suite under its own flat
+//! `frontier-code-2.0` export. Both share the 2.0 export's flat schema since
+//! Cognition renamed the legacy export (2026-11: `frontiercode-leaderboard`
+//! 404s; the same board now lives at `frontier-code/data.json` without the
+//! `v1_1`/`v1` version wrapper — the parser still understands both shapes).
 
 use anyhow::{Result, anyhow};
 use reqwest::blocking::Client;
@@ -19,7 +21,7 @@ use crate::model_id::{canonical_group, infer_creator};
 use crate::types::score_benchmark;
 use crate::types::{Benchmark, BenchmarkKind};
 
-const FRONTIERCODE_DATA_URL: &str = "https://cognition.com/data/frontiercode-leaderboard/data.json";
+const FRONTIERCODE_DATA_URL: &str = "https://cognition.com/data/frontier-code/data.json";
 const FRONTIERCODE2_DATA_URL: &str = "https://cognition.com/data/frontier-code-2.0/data.json";
 
 // FrontierCode names effort tiers with the same words AA does; anything
@@ -53,11 +55,12 @@ pub(crate) fn fetch_frontiercode2(client: &Client) -> Result<Vec<Benchmark>> {
 }
 
 pub(crate) fn parse_frontiercode(root: &Value) -> Vec<Benchmark> {
-    // `v1_1` is FrontierCode 1.1; `v1` keeps the original 1.0 results. Both
-    // carry the same schema.
+    // The legacy export wrapped its board in a `v1_1` (1.1) / `v1` (1.0)
+    // version object; the 2026-11 renamed export serves the board flat, in
+    // the 2.0 schema. Both shapes parse; a wrapped object wins if present.
     match root.get("v1_1").or_else(|| root.get("v1")) {
         Some(board) => parse_frontiercode_board(board),
-        None => Vec::new(),
+        None => parse_frontiercode_board(root),
     }
 }
 
@@ -269,8 +272,12 @@ mod tests {
         let fable = rows.iter().find(|r| r.name == "Claude Fable 5").unwrap();
         assert!((fable.agentic_coding.unwrap() - 52.73).abs() < 1e-9);
         assert_eq!(fable.agent.as_deref(), Some("claude-code"));
-        // The versioned 1.1 reader never touches the flat shape.
-        assert!(parse_frontiercode(&board_json()["v1_1"]).is_empty());
+        // Since Cognition renamed the legacy export (2026-11), its flat shape
+        // — no version wrapper at all — is the 1.1 reader's primary input
+        // (the wrapped form still parses when present).
+        let flat = parse_frontiercode(&board_json()["v1_1"]);
+        assert_eq!(flat.len(), 3);
+        assert!((flat[0].agentic_coding.unwrap() - rows[0].agentic_coding.unwrap()).abs() < 1e-9);
     }
 
     #[test]

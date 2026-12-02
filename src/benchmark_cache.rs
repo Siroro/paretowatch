@@ -21,7 +21,11 @@ use crate::types::{Benchmark, BenchmarkSource};
 // Code Index left BenchmarkSource: a cached file that still names them would
 // fail to deserialize (the whole cache is then ignored, by design), and an
 // explicit bump keeps that cold refresh deliberate rather than incidental.
-const CACHE_VERSION: u32 = 2;
+// Bumped to 3 in 0.36.0 when the Terminal-Bench fetch moved from the frozen
+// 4-0-0 board to its 4-1-0 successor under the same variant: cached rows
+// would otherwise keep showing the superseded generation until the next
+// six-hour refresh.
+const CACHE_VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
 struct CacheFile {

@@ -50,6 +50,12 @@ pub(crate) const DISTINCT_BUILD_NON_JOINS: &[(&str, &str)] = &[
     ("DeepSeek V4 Flash Vision Exp", "DeepSeek V4 Flash Vision"),
     // A legal-domain finetune of FlashX is not FlashX.
     ("GLM 5.3 FlashX Legal", "GLM-5.3-FlashX"),
+    // Xiaomi's MOPD build is an UPDATED CHECKPOINT of MiMo-V2.6-Flash (the
+    // listing: "an updated checkpoint ... adds a multi-teacher ..."), not the
+    // same weights served differently — it must not inherit the Flash row the
+    // 0.80 fuzzy bar would happily hand it (found by the 2026-12-02 live join
+    // audit, which flagged the ride on every board that measures the Flash).
+    ("MiMo-V2.6-Flash", "MiMo-V2.6-Flash-MOPD"),
 ];
 
 pub(crate) fn best_benchmark_match<'a>(
