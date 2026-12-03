@@ -23,7 +23,7 @@
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const MAGIC: [u8; 4] = *b"PWH1";
 /// Format history:
@@ -221,13 +221,31 @@ impl EventStore {
 
     /// Move an unreadable log aside and start fresh. Each corruption event
     /// archives under its own timestamped name, so a second corruption never
-    /// overwrites a previous archive. Best-effort: if the rename is refused
-    /// (locked file), the fresh log replaces the unreadable bytes.
+    /// overwrites a previous archive (the name steps past ones already taken
+    /// in the same millisecond — see [`Self::archive_target`]). Best-effort:
+    /// if the rename is refused (locked file), the fresh log replaces the
+    /// unreadable bytes.
     fn archive_and_restart(path: &Path) -> Result<u64, String> {
-        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%.3fZ");
-        let archived = path.with_extension(format!("bin.old-{stamp}"));
+        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%.3fZ").to_string();
+        let archived = Self::archive_target(path, &stamp);
         let _ = fs::rename(path, &archived);
         Self::fresh_log(path)
+    }
+
+    /// The free archive name for `stamp`: the stamped name itself, or the
+    /// first `…-1`, `…-2`, … step not taken by an earlier corruption. The
+    /// stamp only resolves milliseconds and a rename silently replaces its
+    /// target, so reusing a taken name would leave one archive where there
+    /// were two corruptions. Stepped names keep sorting after their stamp
+    /// and before any later one, so archive order stays oldest-first.
+    fn archive_target(path: &Path, stamp: &str) -> PathBuf {
+        let mut archived = path.with_extension(format!("bin.old-{stamp}"));
+        let mut copy = 0u32;
+        while archived.exists() {
+            copy += 1;
+            archived = path.with_extension(format!("bin.old-{stamp}-{copy}"));
+        }
+        archived
     }
 
     /// Rewrite the whole log at `path` in the current format (v1 migration).
@@ -457,6 +475,42 @@ mod tests {
         for archive in archives {
             let _ = fs::remove_file(archive);
         }
+    }
+
+    #[test]
+    fn archive_names_step_past_names_already_taken() {
+        // Two corruptions inside one stamp must not share an archive name:
+        // the rename silently replaces its target, so the second would
+        // overwrite the first (CI, 2026-12-02: two corruptions opened
+        // back-to-back landed in one millisecond and left one archive).
+        // The end-to-end test above only hits that window when timing
+        // cooperates; this pins the stepping directly.
+        let path = temp_path("archive-step");
+        let _ = fs::remove_file(&path);
+        let stamp = "20260101T000000Z";
+        let first = EventStore::archive_target(&path, stamp);
+        assert_eq!(
+            first.file_name().unwrap().to_string_lossy(),
+            "history.bin.old-20260101T000000Z"
+        );
+        fs::write(&first, b"first").unwrap();
+        let second = EventStore::archive_target(&path, stamp);
+        assert_eq!(
+            second.file_name().unwrap().to_string_lossy(),
+            "history.bin.old-20260101T000000Z-1"
+        );
+        fs::write(&second, b"second").unwrap();
+        let third = EventStore::archive_target(&path, stamp);
+        assert_eq!(
+            third.file_name().unwrap().to_string_lossy(),
+            "history.bin.old-20260101T000000Z-2"
+        );
+        // A later stamp still sorts after every step of the earlier one, so
+        // `archives_of` keeps listing archives oldest-first.
+        let later = EventStore::archive_target(&path, "20260101T000001Z");
+        assert!(later > third);
+        let _ = fs::remove_file(&first);
+        let _ = fs::remove_file(&second);
     }
 
     #[test]
