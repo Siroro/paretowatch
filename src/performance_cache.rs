@@ -10,7 +10,7 @@
 //! next to a dead app.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +42,15 @@ pub(crate) fn cache_path() -> PathBuf {
 /// Load the cached route analytics. Returns the per-model rows plus the save
 /// timestamp; `None` on any problem so callers fall back to fresh fetches.
 pub(crate) fn load_performance_cache() -> Option<(HashMap<String, ModelPerformance>, String)> {
-    let file: CacheFile = load_versioned(&cache_path(), |f: &CacheFile| {
+    load_performance_cache_at(&cache_path())
+}
+
+/// Path-taking form. The tests use it so they never read or write the live
+/// cache: `cargo test` beside an installed app would otherwise delete its
+/// route analytics, which is exactly what happened before this split
+/// (2026-12-02).
+fn load_performance_cache_at(path: &Path) -> Option<(HashMap<String, ModelPerformance>, String)> {
+    let file: CacheFile = load_versioned(path, |f: &CacheFile| {
         f.version == CACHE_VERSION && !f.rows.is_empty()
     })?;
     Some((file.rows, file.saved_at))
@@ -69,8 +77,13 @@ fn prune_lru(rows: &mut HashMap<String, ModelPerformance>) {
 /// holds on disk and in memory alike. Atomic (temp file + rename) so a
 /// crash mid-write can never leave a truncated cache behind.
 pub(crate) fn save_performance_cache(rows: &mut HashMap<String, ModelPerformance>) {
+    save_performance_cache_at(&cache_path(), rows);
+}
+
+/// Path-taking form; see [`load_performance_cache_at`].
+fn save_performance_cache_at(path: &Path, rows: &mut HashMap<String, ModelPerformance>) {
     prune_lru(rows);
-    save_versioned(&cache_path(), |saved_at| CacheFile {
+    save_versioned(path, |saved_at| CacheFile {
         version: CACHE_VERSION,
         saved_at,
         rows: rows.clone(),
@@ -121,24 +134,31 @@ mod tests {
         }
     }
 
+    fn temp_cache_path() -> PathBuf {
+        std::env::temp_dir()
+            .join("paretowatch-performance-cache-tests")
+            .join(format!("performance-{}.json", std::process::id()))
+    }
+
     #[test]
-    // One test, sequentially: both halves share the real cache path, and
-    // separate #[test]s would race on that file under the parallel runner.
     fn cache_round_trips_and_tolerates_corruption() {
-        let path = cache_path();
+        // Temp-backed on purpose: the live cache path belongs to the running
+        // app, and this test deletes the file it touches.
+        let path = temp_cache_path();
+        let _ = std::fs::remove_file(&path);
         let mut rows = sample_rows();
-        save_performance_cache(&mut rows);
-        let (loaded, saved_at) = load_performance_cache().expect("cache loads after save");
+        save_performance_cache_at(&path, &mut rows);
+        let (loaded, saved_at) = load_performance_cache_at(&path).expect("cache loads after save");
         let row = loaded.get(&performance_key("gpt-5.4")).unwrap();
         assert_eq!(row.provider("openai").unwrap().tps_p50, Some(73.3));
         assert_eq!(row.provider("openai").unwrap().uptime_pct, Some(99.2));
         assert!(!saved_at.is_empty());
         // A corrupt file is ignored rather than fatal.
         std::fs::write(&path, b"not json at all").unwrap();
-        assert!(load_performance_cache().is_none());
+        assert!(load_performance_cache_at(&path).is_none());
         // So is a missing one.
         let _ = std::fs::remove_file(&path);
-        assert!(load_performance_cache().is_none());
+        assert!(load_performance_cache_at(&path).is_none());
     }
 
     #[test]

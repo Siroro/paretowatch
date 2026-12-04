@@ -10,7 +10,7 @@
 //! cost of a stale chart is zero next to the cost of a dead app.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -42,7 +42,16 @@ pub(crate) fn cache_path() -> PathBuf {
 /// Load the cached boards. Returns the per-source sets plus the save
 /// timestamp; `None` on any problem so callers fall back to a fresh fetch.
 pub(crate) fn load_benchmark_cache() -> Option<(HashMap<BenchmarkSource, Vec<Benchmark>>, String)> {
-    let file: CacheFile = load_versioned(&cache_path(), |f: &CacheFile| {
+    load_benchmark_cache_at(&cache_path())
+}
+
+/// Path-taking form. The tests use it so they never read or write the live
+/// cache: `cargo test` beside an installed app would otherwise delete its
+/// boards, which is exactly what happened before this split (2026-12-02).
+fn load_benchmark_cache_at(
+    path: &Path,
+) -> Option<(HashMap<BenchmarkSource, Vec<Benchmark>>, String)> {
+    let file: CacheFile = load_versioned(path, |f: &CacheFile| {
         f.version == CACHE_VERSION && !f.sources.is_empty()
     })?;
     Some((file.sources, file.saved_at))
@@ -50,7 +59,12 @@ pub(crate) fn load_benchmark_cache() -> Option<(HashMap<BenchmarkSource, Vec<Ben
 
 /// Persist the current boards.
 pub(crate) fn save_benchmark_cache(sets: &HashMap<BenchmarkSource, Vec<Benchmark>>) {
-    save_versioned(&cache_path(), |saved_at| CacheFile {
+    save_benchmark_cache_at(&cache_path(), sets);
+}
+
+/// Path-taking form; see [`load_benchmark_cache_at`].
+fn save_benchmark_cache_at(path: &Path, sets: &HashMap<BenchmarkSource, Vec<Benchmark>>) {
+    save_versioned(path, |saved_at| CacheFile {
         version: CACHE_VERSION,
         saved_at,
         sources: sets.clone(),
@@ -78,14 +92,21 @@ mod tests {
         sets
     }
 
+    fn temp_cache_path() -> PathBuf {
+        std::env::temp_dir()
+            .join("paretowatch-benchmark-cache-tests")
+            .join(format!("benchmarks-{}.json", std::process::id()))
+    }
+
     #[test]
-    // One test, sequentially: both halves share the real cache path, and
-    // separate #[test]s would race on that file under the parallel runner.
     fn cache_round_trips_and_tolerates_corruption() {
-        let path = cache_path();
+        // Temp-backed on purpose: the live cache path belongs to the running
+        // app, and this test deletes the file it touches.
+        let path = temp_cache_path();
+        let _ = std::fs::remove_file(&path);
         let sets = sample_sets();
-        save_benchmark_cache(&sets);
-        let (loaded, saved_at) = load_benchmark_cache().expect("cache loads after save");
+        save_benchmark_cache_at(&path, &sets);
+        let (loaded, saved_at) = load_benchmark_cache_at(&path).expect("cache loads after save");
         assert_eq!(
             loaded
                 .get(&BenchmarkSource::TerminalBench4)
@@ -95,9 +116,9 @@ mod tests {
         assert!(!saved_at.is_empty());
         // A corrupt file is ignored rather than fatal.
         std::fs::write(&path, b"not json at all").unwrap();
-        assert!(load_benchmark_cache().is_none());
+        assert!(load_benchmark_cache_at(&path).is_none());
         // So is a missing one.
         let _ = std::fs::remove_file(&path);
-        assert!(load_benchmark_cache().is_none());
+        assert!(load_benchmark_cache_at(&path).is_none());
     }
 }

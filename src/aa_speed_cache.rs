@@ -7,7 +7,7 @@
 //! (columns degrade to the live-market telemetry) and write errors are
 //! swallowed.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
@@ -31,7 +31,15 @@ pub(crate) fn cache_path() -> PathBuf {
 /// Load the cached speed table. Returns the snapshot plus the save
 /// timestamp; `None` on any problem so callers fall back to a fresh fetch.
 pub(crate) fn load_aa_speed_cache() -> Option<(AaSpeedSnapshot, String)> {
-    let file: CacheFile = load_versioned(&cache_path(), |f: &CacheFile| {
+    load_aa_speed_cache_at(&cache_path())
+}
+
+/// Path-taking form. The tests use it so they never read or write the live
+/// cache: `cargo test` beside an installed app would otherwise delete its
+/// speed columns, which is exactly what happened before this split
+/// (2026-12-02).
+fn load_aa_speed_cache_at(path: &Path) -> Option<(AaSpeedSnapshot, String)> {
+    let file: CacheFile = load_versioned(path, |f: &CacheFile| {
         f.version == CACHE_VERSION && !f.snapshot.entries.is_empty()
     })?;
     Some((file.snapshot, file.saved_at))
@@ -39,7 +47,12 @@ pub(crate) fn load_aa_speed_cache() -> Option<(AaSpeedSnapshot, String)> {
 
 /// Persist the current snapshot.
 pub(crate) fn save_aa_speed_cache(snapshot: &AaSpeedSnapshot) {
-    save_versioned(&cache_path(), |saved_at| CacheFile {
+    save_aa_speed_cache_at(&cache_path(), snapshot);
+}
+
+/// Path-taking form; see [`load_aa_speed_cache_at`].
+fn save_aa_speed_cache_at(path: &Path, snapshot: &AaSpeedSnapshot) {
+    save_versioned(path, |saved_at| CacheFile {
         version: CACHE_VERSION,
         saved_at,
         snapshot: snapshot.clone(),
@@ -71,21 +84,28 @@ mod tests {
         }
     }
 
+    fn temp_cache_path() -> PathBuf {
+        std::env::temp_dir()
+            .join("paretowatch-aa-speed-cache-tests")
+            .join(format!("aa-speed-{}.json", std::process::id()))
+    }
+
     #[test]
-    // One test, sequentially: both halves share the real cache path, and
-    // separate #[test]s would race on that file under the parallel runner.
     fn cache_round_trips_and_tolerates_corruption() {
-        let path = cache_path();
+        // Temp-backed on purpose: the live cache path belongs to the running
+        // app, and this test deletes the file it touches.
+        let path = temp_cache_path();
+        let _ = std::fs::remove_file(&path);
         let snapshot = sample();
-        save_aa_speed_cache(&snapshot);
-        let (loaded, saved_at) = load_aa_speed_cache().expect("cache loads after save");
+        save_aa_speed_cache_at(&path, &snapshot);
+        let (loaded, saved_at) = load_aa_speed_cache_at(&path).expect("cache loads after save");
         assert_eq!(loaded, snapshot);
         assert!(!saved_at.is_empty());
         // A corrupt file is ignored rather than fatal.
         std::fs::write(&path, b"not json at all").unwrap();
-        assert!(load_aa_speed_cache().is_none());
+        assert!(load_aa_speed_cache_at(&path).is_none());
         // So is a missing one.
         let _ = std::fs::remove_file(&path);
-        assert!(load_aa_speed_cache().is_none());
+        assert!(load_aa_speed_cache_at(&path).is_none());
     }
 }
